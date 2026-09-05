@@ -1,0 +1,22 @@
+{
+  "name": "somnia-vibe-test",
+  "version": "0.1.0",
+  "description": "Testing Somnia network capabilities with Hardhat and TypeScript",
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "check:network": "hardhat run scripts/check-network.ts",
+    "check:testnet": "hardhat run scripts/check-network.ts --network somnia_testnet",
+    "check:mainnet": "hardhat run scripts/check-network.ts --network somnia_mainnet",
+    "deploy:testnet": "hardhat run scripts/deploy.ts --network somnia_testnet",
+    "deploy:mainnet": "hardhat run scripts/deploy.ts --network somnia_mainnet",
+    "node": "hardhat node"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "^16.4.7",
+    "hardhat": "^2.22.17",
+    "typescript": "^5.7.3"
+  }
+}

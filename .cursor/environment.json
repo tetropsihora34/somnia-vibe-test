@@ -1,0 +1,4 @@
+{
+  "name": "Somnia Vibe Test",
+  "install": "npm ci"
+}
