@@ -371,21 +371,24 @@ def detect_neighbor_fragments(image: Image.Image) -> list[str]:
             )
         return findings
 
+    # Тонкая линия у самого края — декоративная рамка, не фрагмент соседней страницы.
+    min_x = max(24, int(width * 0.04))
+    min_y = max(24, int(height * 0.04))
     candidates = (
-        ("слева", left, rgb.crop((0, 0, left, height)) if left and left > 8 else None),
+        ("слева", left, rgb.crop((0, 0, left, height)) if left and left >= min_x else None),
         (
             "справа",
             opposite_inset(right, len(columns)) if right is not None else None,
             rgb.crop((width - opposite_inset(right, len(columns)), 0, width, height))
-            if right is not None and opposite_inset(right, len(columns)) > 8
+            if right is not None and opposite_inset(right, len(columns)) >= min_x
             else None,
         ),
-        ("сверху", top, rgb.crop((0, 0, width, top)) if top and top > 8 else None),
+        ("сверху", top, rgb.crop((0, 0, width, top)) if top and top >= min_y else None),
         (
             "снизу",
             opposite_inset(bottom, len(rows)) if bottom is not None else None,
             rgb.crop((0, height - opposite_inset(bottom, len(rows)), width, height))
-            if bottom is not None and opposite_inset(bottom, len(rows)) > 8
+            if bottom is not None and opposite_inset(bottom, len(rows)) >= min_y
             else None,
         ),
     )

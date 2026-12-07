@@ -186,6 +186,17 @@ class PrepareNetprintTests(unittest.TestCase):
         batch = self._run()
         self.assertEqual(len(batch.successes), 1)
 
+    def test_thin_bottom_frame_is_not_a_neighbor_page(self) -> None:
+        page = _page(_ratio_size(420), "13")
+        width, height = page.size
+        pixels = page.load()
+        for y in range(height - 12, height):
+            for x in range(width):
+                pixels[x, y] = ((x * 17 + y * 9) % 255, 120, 40)
+        draw = ImageDraw.Draw(page)
+        draw.line((0, height - 13, width, height - 13), fill=(30, 22, 8), width=2)
+        self.assertEqual(detect_neighbor_fragments(page), [])
+
     def test_neighbor_page_fragment_is_not_cropped(self) -> None:
         page = _page((TARGET_W, TARGET_H), "4")
         pixels = page.load()
