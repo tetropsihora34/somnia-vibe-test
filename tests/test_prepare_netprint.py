@@ -99,14 +99,29 @@ class PrepareNetprintTests(unittest.TestCase):
             5,
         )
 
-    def test_aspect_over_one_percent_is_not_cropped_or_stretched(self) -> None:
-        width, height = _ratio_size(360, 1.03)
-        _page((width, height)).save(self.input / "wide.png")
+    def test_any_aspect_is_resized_without_crop_or_padding(self) -> None:
+        width, height = 480, 200
+        image = Image.new("RGB", (width, height), (0, 0, 255))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, width // 2, height), fill=(220, 20, 20))
+        image.save(self.input / "wide.png")
         batch = self._run()
-        self.assertEqual(len(batch.manual), 1)
-        self.assertFalse((self.output / "wide.jpg").exists())
-        self.assertTrue(any("1%" in line or "1%" in line for line in batch.manual[0].lines))
+        self.assertEqual([item.source_name for item in batch.successes], ["wide.png"])
+        saved = Image.open(self.output / "wide.jpg")
+        self.assertEqual(saved.size, (TARGET_W, TARGET_H))
+        self.assertGreater(saved.getpixel((4, TARGET_H // 2))[0], 150)
+        self.assertGreater(saved.getpixel((TARGET_W - 4, TARGET_H // 2))[2], 150)
         self.assertGreater(abs((width / height) - TARGET_RATIO) / TARGET_RATIO, 0.01)
+
+    def test_existing_output_is_not_overwritten(self) -> None:
+        _page(_ratio_size(240)).save(self.input / "kept.png")
+        self.output.mkdir()
+        sentinel = self.output / "kept.jpg"
+        sentinel.write_bytes(b"already-ready")
+        batch = self._run()
+        self.assertEqual(len(batch.successes), 1)
+        self.assertEqual(sentinel.read_bytes(), b"already-ready")
+        self.assertTrue(any("не перезаписывался" in line for line in batch.successes[0].lines))
 
     def test_exif_orientation_is_applied_before_aspect_check(self) -> None:
         stored = Image.new("RGB", (TARGET_H, TARGET_W), (240, 230, 210))

@@ -5,12 +5,12 @@
 2126×1535 px, JPEG, sRGB, quality=100, 4:4:4, 300 dpi и складывает
 результат в NetPrint_ready. Оригиналы не изменяются.
 
-Геометрия — только исходный кадр целиком:
-холст не расширяется, поля не добавляются, края не зеркалятся и не
-дублируются, кадрирование не выполняется. Если пропорции отличаются от
-2126:1535 больше чем на 1% или на краях уже есть повторяющиеся полосы
-либо фрагменты соседних страниц, файл пропускается и попадает в список
-ручной проверки.
+Геометрия — только исходный кадр целиком, от первого до последнего
+пикселя. Холст не расширяется, поля не добавляются, края не зеркалятся
+и не дублируются, рамка не обрезается. Любые пропорции приводятся к
+2126×1535 методом Lanczos. Уже лежащий в NetPrint_ready файл не
+перезаписывается. Повторяющиеся полосы и фрагменты соседних страниц
+автоматически не исправляются: такой файл пропускается.
 
 Примеры:
     python prepare_netprint.py
@@ -32,7 +32,6 @@ from PIL import Image, ImageChops, ImageCms, ImageOps, ImageStat, UnidentifiedIm
 TARGET_W = 2126
 TARGET_H = 1535
 TARGET_RATIO = TARGET_W / TARGET_H
-ASPECT_TOLERANCE = 0.01
 JPEG_QUALITY = 100
 JPEG_SUBSAMPLING = 0
 DPI = (300, 300)
@@ -525,7 +524,10 @@ def resize_full_frame(image: Image.Image) -> tuple[Image.Image, str]:
     if image.size == (TARGET_W, TARGET_H):
         return image, "размер уже 2126×1535, повторное масштабирование не делалось"
     resized = image.resize((TARGET_W, TARGET_H), Image.Resampling.LANCZOS)
-    return resized, "масштаб изменён целиком методом Lanczos, без обрезки и полей"
+    return resized, (
+        "весь исходный кадр масштабирован до 2126×1535 методом Lanczos, "
+        "без обрезки, полей и дорисовки"
+    )
 
 
 def save_jpeg(image: Image.Image, destination: Path) -> None:
@@ -625,8 +627,21 @@ def _output_name(source: Path) -> str:
     return f"{source.stem}.jpg"
 
 
-def process_file(source: Path, output_dir: Path, reserved_names: set[str]) -> ItemResult:
+def process_file(
+    source: Path,
+    output_dir: Path,
+    reserved_names: set[str],
+    protected_names: set[str],
+) -> ItemResult:
     result = ItemResult(source_name=source.name, status="manual")
+    destination_name = _output_name(source)
+    destination = output_dir / destination_name
+    if destination_name.lower() in protected_names and destination.is_file():
+        result.status = "success"
+        result.output_name = destination_name
+        result.lines.append("файл уже есть в NetPrint_ready и не перезаписывался")
+        reserved_names.add(destination_name.lower())
+        return result
     try:
         with Image.open(source) as opened:
             opened.load()
@@ -654,14 +669,7 @@ def process_file(source: Path, output_dir: Path, reserved_names: set[str]) -> It
                 delta = None
             if delta is not None:
                 percent = delta * 100
-                result.lines.append(
-                    f"расхождение пропорций с 2126:1535 — {percent:.2f}% (порог 1%)"
-                )
-                if delta > ASPECT_TOLERANCE:
-                    reasons.append(
-                        "пропорции отличаются больше чем на 1%. "
-                        "Обрезка и растягивание не выполнялись"
-                    )
+                result.lines.append(f"расхождение пропорций с 2126:1535 — {percent:.2f}%")
             reasons.extend(detect_repeated_bands(oriented))
             reasons.extend(detect_neighbor_fragments(oriented))
             try:
@@ -735,7 +743,12 @@ def process_directory(input_dir: Path, output_dir: Path) -> BatchResult:
         and path.suffix.lower() not in SUPPORTED_EXTENSIONS
     )
     reserved: set[str] = set()
-    items = [process_file(path, output_dir, reserved) for path in files]
+    protected = {
+        path.name.lower()
+        for path in output_dir.iterdir()
+        if path.is_file() and not path.name.startswith(".")
+    }
+    items = [process_file(path, output_dir, reserved, protected) for path in files]
     return BatchResult(items=items, ignored=ignored)
 
 
@@ -748,9 +761,10 @@ def render_report(batch: BatchResult, input_dir: Path, output_dir: Path) -> str:
         f"Готовые файлы: {output_dir}",
         "Параметры: 2126×1535 px, JPEG, sRGB, quality=100, subsampling=4:4:4, DPI 300×300",
         "Формат печати: 18×13 см, горизонтальный.",
-        "Если пропорции отличаются не больше чем на 1%, кадр целиком масштабируется Lanczos.",
-        "Если отличие больше 1%, файл не обрезается и не растягивается.",
+        "Весь исходный кадр масштабируется до 2126×1535 методом Lanczos при любых пропорциях.",
+        "Поля не добавляются, холст не расширяется, рамка не обрезается, края не дублируются.",
         "Повторы у краёв и фрагменты соседних страниц автоматически не исправляются.",
+        "Уже готовый файл в NetPrint_ready не перезаписывается.",
         "Оригиналы не перезаписываются.",
         "",
         f"УСПЕШНО ОБРАБОТАНЫ ({len(batch.successes)}):",
